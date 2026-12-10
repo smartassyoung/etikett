@@ -287,6 +287,11 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
         <div class="syms" id="builtinSyms"></div>
       </div>
       <div class="card">
+        <h2>Meine Drucker</h2>
+        <div class="small">Beim Verbinden wählst du einfach den Namen – Bluefy zeigt dann nur diesen Drucker an.</div>
+        <div id="prList" style="margin-top:8px"></div>
+      </div>
+      <div class="card">
         <h2>Druck</h2>
         <label>Schwärze (Druckdichte): <b id="vDens">10</b></label>
         <input type="range" id="sDens" min="1" max="15" value="10">
@@ -357,6 +362,23 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
   </div>
 </dialog>
 
+<dialog id="dlgPick">
+  <div style="font-weight:700;font-size:18px">Welcher Drucker?</div>
+  <div id="pkList"></div>
+  <button class="btn ghost" id="pkOther" style="width:100%;margin-top:14px">Anderen Drucker suchen …</button>
+  <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn ghost" id="pkCancel">Abbrechen</button></div>
+</dialog>
+
+<dialog id="dlgPName">
+  <div style="font-weight:700;font-size:18px">Name für diesen Drucker</div>
+  <div class="small" style="margin-top:4px">Seriennummer: <span id="pnSerial"></span></div>
+  <input type="text" id="pnName" placeholder="z. B. Orange · Küche" style="margin:12px 0">
+  <div class="row" style="justify-content:flex-end">
+    <button class="btn ghost" id="pnSkip">Später</button>
+    <button class="btn main" id="pnOk">Speichern</button>
+  </div>
+</dialog>
+
 <dialog id="dlgSym">
   <div style="font-weight:700;font-size:18px">Symbol benennen</div>
   <input type="text" id="symName" placeholder="z. B. Gams" style="margin:12px 0">
@@ -383,7 +405,7 @@ const store = {
   set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ toast("Speichern im Browser nicht möglich (Speicher voll?)",3500); return false; } }
 };
 let templates = store.get("m110.templates", []);
-let settings = Object.assign({dens:10, speed:3, media:10, offX:0, chunk:128, delay:20, rotDir:90, logoMode:"threshold", logoBr:0, logoBold:1, roll:"right", safe:true, xfer:"fast"}, store.get("m110.settings", {}));
+let settings = Object.assign({dens:10, speed:3, media:10, offX:0, chunk:128, delay:20, rotDir:90, logoMode:"threshold", logoBr:0, logoBold:1, roll:"right", safe:true, xfer:"fast", printers:[]}, store.get("m110.settings", {}));
 let logoData = store.get("m110.logo", null);
 let mySymbols = store.get("m110.symbols", []);
 let meta = Object.assign({logoTs:0, settingsTs:0, deleted:{}}, store.get("m110.meta", {}));
@@ -602,10 +624,11 @@ const U = n => "0000"+n+"-0000-1000-8000-00805f9b34fb";
 const SVC = [U("ff00"), U("fee7"), U("ae30"), U("18f0"), "49535343-fe7d-4ae5-8fa9-9fafd205e455", "e7810a71-73ae-499d-8c15-faa9aef0c3f2"];
 const NAME_PREFIXES = ["Q199","M110","M120","M220","M02","Mr.in","Q","P","T0","M1","M2","Phomemo"];
 function btSupported(){ return !!(navigator.bluetooth && navigator.bluetooth.requestDevice); }
-function setConnUI(){ const b=$("btConn"); const on=!!(BT.ch && BT.device && BT.device.gatt.connected); b.classList.toggle("on", on); b.textContent = on ? "● "+(BT.device.name||"Verbunden") : "Drucker verbinden"; }
+function setConnUI(){ const b=$("btConn"); const on=!!(BT.ch && BT.device && BT.device.gatt.connected); b.classList.toggle("on", on); b.textContent = on ? "● "+nick(BT.device.name||"Verbunden") : "Drucker verbinden"; }
 function errText(e){ if(!e) return "unbekannt"; return [e.name, e.message, e.code].filter(x=>x!==undefined&&x!==""&&x!=="Error").join(" / ") || String(e); }
 function isCancel(e){ return e && (e.name==="NotFoundError" || /cancel|abgebrochen|chosen/i.test(e.message||"")); }
-async function pickDevice(){
+async function pickDevice(serial){
+  if(serial){ try{ return await navigator.bluetooth.requestDevice({ filters:[{name:serial}], optionalServices:SVC }); } catch(e){ if(isCancel(e)) throw e; } }
   const opts = [
     { acceptAllDevices:true, optionalServices:SVC },
     { filters:[...NAME_PREFIXES.map(p=>({namePrefix:p})), {services:[U("ff00")]}], optionalServices:SVC },
@@ -622,11 +645,25 @@ async function findWriteChar(server){
   const err=new Error("Dieses Gerät ist nicht der Drucker – bitte ein anderes aus der Liste wählen."+(ids.length?" (Dienste: "+ids.join(", ")+")":""));
   err.name="NotPrinter"; throw err;
 }
-async function connect(){
-  if(!btSupported()){ toast("Dieser Browser kann kein Bluetooth – siehe Hinweis", 3500); showTab("home"); return false; }
+const nick = name => { const p=(settings.printers||[]).find(x=>x.serial===name); return p ? p.nick : name; };
+function connect(){ // bekannte Drucker zur Auswahl anbieten
+  if(!btSupported()){ toast("Dieser Browser kann kein Bluetooth – siehe Hinweis", 3500); showTab("home"); return Promise.resolve(false); }
+  const list=settings.printers||[];
+  if(!list.length) return connectTo(null);
+  return new Promise(res=>{
+    const box=$("pkList"); box.innerHTML="";
+    list.forEach(p=>{ const b=document.createElement("button"); b.className="btn ghost"; b.style.cssText="width:100%;margin-top:8px;text-align:left";
+      b.innerHTML='<b></b><br><span class="small"></span>'; b.querySelector("b").textContent=p.nick; b.querySelector("span").textContent=p.serial;
+      b.onclick=()=>{ $("dlgPick").close(); res(connectTo(p.serial)); }; box.appendChild(b); });
+    $("pkOther").onclick=()=>{ $("dlgPick").close(); res(connectTo(null)); };
+    $("pkCancel").onclick=()=>{ $("dlgPick").close(); res(false); };
+    $("dlgPick").showModal();
+  });
+}
+async function connectTo(serial){
   let step="Suche";
   try{
-    const dev = await pickDevice();
+    const dev = await pickDevice(serial);
     step="Verbinden mit "+(dev.name||("Gerät "+String(dev.id||"").slice(0,8)));
     dev.addEventListener("gattserverdisconnected", ()=>{ BT.ch=null; setConnUI(); });
     let server, lastErr;
@@ -634,7 +671,8 @@ async function connect(){
     if(!server) throw lastErr;
     step="Druckkanal";
     BT.ch = await findWriteChar(server);
-    BT.device = dev; setConnUI(); toast("Verbunden mit "+(dev.name||"Drucker"));
+    BT.device = dev; setConnUI(); toast("Verbunden mit "+nick(dev.name||"Drucker"));
+    if(dev.name && !(settings.printers||[]).find(x=>x.serial===dev.name)) askPrinterName(dev.name);
     return true;
   }catch(e){ if(e&&e.name==="NotPrinter") toast(e.message, 7000); else if(!isCancel(e)) toast("Fehler bei „"+step+"“: "+errText(e), 6000); setConnUI(); return false; }
 }
@@ -696,10 +734,10 @@ function showTab(t){
   $("printBar").classList.toggle("hide", t!=="edit");
   if(t==="home") renderList();
   if(t==="edit"){ buildSymGrid(); redraw(); }
-  if(t==="settings"){ renderLogo(); renderMySyms(); }
+  if(t==="settings"){ renderLogo(); renderMySyms(); renderPrinters(); }
 }
 $("tabs").addEventListener("click", e=>{ const b=e.target.closest("button"); if(b) showTab(b.dataset.tab); });
-$("btConn").addEventListener("click", connect);
+$("btConn").addEventListener("click", ()=>connect());
 
 /* ---------- Vorlagenliste ---------- */
 function saveTemplates(){ const ok=store.set("m110.templates",templates); scheduleSync(); return ok; }
@@ -924,6 +962,22 @@ $("impFile").onchange=async()=>{
   $("impFile").value="";
 };
 
+/* ---------- Druckernamen ---------- */
+let pendingSerial=null;
+function askPrinterName(serial, cur){ pendingSerial=serial; $("pnSerial").textContent=serial; $("pnName").value=cur||""; $("dlgPName").showModal(); setTimeout(()=>$("pnName").focus(),50); }
+$("pnSkip").onclick=()=>{ if(pendingSerial && !(settings.printers||[]).find(x=>x.serial===pendingSerial)){ settings.printers=[...(settings.printers||[]), {serial:pendingSerial, nick:pendingSerial}]; saveSettings(); } $("dlgPName").close(); renderPrinters(); };
+$("pnOk").onclick=()=>{ const n=$("pnName").value.trim()||pendingSerial; const list=(settings.printers||[]).filter(x=>x.serial!==pendingSerial);
+  const old=(settings.printers||[]).findIndex(x=>x.serial===pendingSerial); const e={serial:pendingSerial, nick:n};
+  if(old>=0){ list.splice(old,0,e); } else list.push(e); settings.printers=list; saveSettings(); $("dlgPName").close(); setConnUI(); renderPrinters(); toast("Gespeichert: "+n); };
+function renderPrinters(){
+  const box=$("prList"); if(!box) return; const list=settings.printers||[]; box.innerHTML = list.length ? "" : '<div class="small">Noch keine Drucker – einfach einmal verbinden, dann fragt die App nach einem Namen.</div>';
+  list.forEach(p=>{ const r=document.createElement("div"); r.className="mysym"; r.innerHTML='<span><b></b><br><span class="small"></span></span><button class="btn ghost sm">Umbenennen</button><button class="btn del sm">✕</button>';
+    r.querySelector("b").textContent=p.nick; r.querySelector(".small").textContent=p.serial;
+    const [bRen,bDel]=r.querySelectorAll("button"); bRen.onclick=()=>askPrinterName(p.serial, p.nick);
+    bDel.onclick=()=>{ if(bDel.dataset.sure){ settings.printers=(settings.printers||[]).filter(x=>x.serial!==p.serial); saveSettings(); renderPrinters(); } else { bDel.dataset.sure="1"; bDel.textContent="Löschen?"; setTimeout(()=>{bDel.dataset.sure="";bDel.textContent="✕";},3000); } };
+    box.appendChild(r); });
+}
+
 /* ---------- Synchronisation (privates GitHub-Repo) ---------- */
 const SYNC_FILE="data.json";
 function b64enc(str){ const by=new TextEncoder().encode(str); let bin=""; for(let i=0;i<by.length;i+=0x8000) bin+=String.fromCharCode.apply(null, by.subarray(i,i+0x8000)); return btoa(bin); }
@@ -992,7 +1046,7 @@ async function doSync(manual){
 }
 function refreshAfterSync(){
   if(!$("tab-home").classList.contains("hide")) renderList();
-  if(!$("tab-settings").classList.contains("hide")){ renderLogo(); renderMySyms(); loadSettingsUI(); }
+  if(!$("tab-settings").classList.contains("hide")){ renderLogo(); renderMySyms(); renderPrinters(); loadSettingsUI(); }
   if(!$("tab-edit").classList.contains("hide")){ buildSymGrid(); showFields(); redraw(); }
 }
 function loadSettingsUI(){
@@ -1036,6 +1090,7 @@ if(!store.get("m110.seeded3", false)){
   Object.assign(e.food,{name:"Essiggurken", nameBold:false, sub:"Cetrioli sott'aceto", subItalic:true, align:"center", madeLbl:"Prod", made:"fixed", fixed:"2026-06-17", weekday:false, shelfLbl:"none", allergens:[]});
   templates.unshift(e); saveTemplates(); store.set("m110.seeded3", true);
 }
+templates = templates.map(normalize);
 if(!store.get("m110.mig4", false)){
   const now=Date.now(); templates.forEach(t=>{ if(t.deco && t.deco.symMode!=="dither"){ t.deco.symMode="dither"; t.updated=now; } });
   saveTemplates(); store.set("m110.mig4", true);
