@@ -40,6 +40,8 @@ input[type=range]{width:100%}
 .syms button.on{background:var(--acc2);border-color:var(--acc);color:var(--acc);font-weight:600}
 .syms canvas{width:34px;height:34px;image-rendering:pixelated}
 .syms .add{font-size:22px;color:var(--acc)}
+.symSel{display:flex;align-items:center;gap:10px}.symSel canvas{width:40px;height:40px;background:#fff;border-radius:6px;box-shadow:0 0 0 1px var(--line)}.symSel span{flex:1;font-weight:600}
+.syms button.off{opacity:.35;text-decoration:line-through}
 .btn{border:0;border-radius:12px;padding:12px 16px;font:inherit;font-weight:600;background:var(--acc2);color:var(--acc)}
 .btn.main{background:var(--acc);color:#fff}
 .btn.ghost{background:#fff;box-shadow:0 0 0 1px var(--line);color:var(--ink)}
@@ -56,7 +58,7 @@ input[type=range]{width:100%}
 .tpl .nm{font-weight:600;font-size:15px;line-height:1.2}
 .tpl .sub{font-size:12px;color:var(--mute)}
 .tpl .acts{display:flex;gap:6px}
-.tpl .acts .btn{flex:1;padding:9px 6px;font-size:14px}
+.tpl .acts .btn{flex:0 0 auto;padding:9px 10px;font-size:14px}.tpl .acts .btn.main{flex:1}.tpl .acts .pr{font-size:16px;padding:7px 9px}
 .empty{color:var(--mute);text-align:center;padding:30px 10px}
 .bar{position:fixed;left:0;right:0;bottom:0;z-index:6;background:rgba(244,242,238,.95);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
 .bar .in{max-width:980px;margin:0 auto;display:flex;gap:8px;align-items:center}
@@ -132,12 +134,13 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
           <label class="chk"><input type="checkbox" id="dLogo"> Logo einfügen</label>
           <div class="small hide" id="noLogoHint" style="margin-top:4px">Noch kein Logo hinterlegt – unter <b>Einstellungen → Logo</b> einmal hochladen.</div>
           <label>Symbol</label>
-          <div class="syms" id="symGrid"></div>
+          <div class="symSel"><canvas id="symCurCv"></canvas><span id="symCurName"></span><button class="btn ghost sm" id="symToggle">Auswählen ▾</button></div>
+          <div class="syms hide" id="symGrid"></div>
           <input type="file" id="symFile" accept="image/*" class="hide">
           <div id="symStyle">
             <label>Symbol-Darstellung</label>
             <div class="seg" id="segSymMode">
-              <button data-v="silhouette" class="on">Schattenriss</button><button data-v="dither">Mit Details</button>
+              <button data-v="dither" class="on">Mit Details</button><button data-v="silhouette">Schattenriss</button>
             </div>
           </div>
           <label>Anordnung</label>
@@ -162,7 +165,8 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
         <div class="card hide" id="fFood">
           <h2>Lebensmittel</h2>
           <label>Produkt</label>
-          <input type="text" id="fName" value="Tomatensauce">
+          <textarea id="fName" rows="2" style="min-height:0">Tomatensauce</textarea>
+          <div class="small" style="margin-top:4px">Mit Zeilenumbruch (Eingabetaste) auf zwei Zeilen verteilen.</div>
           <label class="chk"><input type="checkbox" id="fNameBold" checked> Produkt fett</label>
           <label>Zweite Zeile (optional, z. B. Übersetzung, Teilstück)</label>
           <input type="text" id="fSub" placeholder="z. B. Cetrioli sott'aceto">
@@ -173,15 +177,13 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
           </div>
           <label>Datum 1 – Bezeichnung</label>
           <div class="seg" id="segMadeLbl">
-            <button data-v="Zubereitet" class="on">Zubereitet</button><button data-v="Abgefüllt">Abgefüllt</button><button data-v="Prod">Prod</button><button data-v="Eingefroren">Eingefroren</button><button data-v="Verpackt">Verpackt</button>
+            <button data-v="Prod." class="on">Prod.</button><button data-v="Eingefroren">Eingefroren</button><button data-v="Abgefüllt">Abgefüllt</button>
           </div>
-          <input type="text" id="fMadeLbl" placeholder="oder eigene Bezeichnung" style="margin-top:6px">
           <label>Datum 1 – Tag</label>
           <div class="seg" id="segMade">
             <button data-v="0" class="on">Heute</button><button data-v="-1">Gestern</button><button data-v="fixed">Festes Datum</button><button data-v="none">Ausblenden</button>
           </div>
           <input type="date" id="fFixed" class="hide" style="margin-top:6px;width:100%;font:inherit;font-size:17px;padding:10px 12px;border:1px solid var(--line);border-radius:10px">
-          <label class="chk"><input type="checkbox" id="fWeekday" checked> Wochentag anzeigen</label>
           <label>Datum 2 (ab Datum 1)</label>
           <div class="seg" id="segShelf">
             <button data-v="d1">+1 T</button><button data-v="d2">+2 T</button><button data-v="d3" class="on">+3 T</button><button data-v="d5">+5 T</button><button data-v="d7">+7 T</button>
@@ -198,7 +200,6 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
           <div class="allerg" id="allerg"></div>
           <label>Zusatz (z. B. Herkunft, Lagerung, Kürzel)</label>
           <input type="text" id="fExtra" placeholder="z. B. Gekühlt lagern · MH">
-          <label class="chk"><input type="checkbox" id="fTime"> Uhrzeit mitdrucken</label>
           <label class="chk"><input type="checkbox" id="fBorder"> Rahmen</label>
           <div class="hint">Daten in gespeicherten Vorlagen werden <b>beim Drucken neu berechnet</b> – „Heute +12 M“ stimmt also immer.</div>
         </div>
@@ -281,6 +282,9 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
         <div class="small">z. B. eigene Tierköpfe oder Früchte. Erscheinen im Editor neben den eingebauten Symbolen.</div>
         <div id="mySyms" style="margin-top:8px"></div>
         <button class="btn ghost" id="mySymAdd" style="width:100%;margin-top:10px">Symbol hochladen …</button>
+        <label style="margin-top:18px">Eingebaute Symbole</label>
+        <div class="small">Antippen zum Entfernen – durchgestrichene erscheinen nicht mehr im Editor. Nochmal antippen holt sie zurück.</div>
+        <div class="syms" id="builtinSyms"></div>
       </div>
       <div class="card">
         <h2>Druck</h2>
@@ -364,6 +368,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 <script>
 "use strict";
 const DPM = 8, HEAD = 384;
+const MADE_LBL=["Prod.","Eingefroren","Abgefüllt"];
 const ALLERGENS = [["A","Gluten"],["B","Krebstiere"],["C","Ei"],["D","Fisch"],["E","Erdnuss"],["F","Soja"],["G","Milch"],["H","Schalenfrüchte"],["L","Sellerie"],["M","Senf"],["N","Sesam"],["O","Sulfite"],["P","Lupinen"],["R","Weichtiere"]];
 const EMOJI = [["🦌","Hirsch"],["🐮","Rind/Kalb"],["🐂","Ochse"],["🐷","Schwein"],["🐗","Wildschwein"],["🐑","Lamm"],["🐐","Ziege"],["🐇","Kaninchen"],["🐓","Huhn"],["🦆","Ente"],["🐟","Fisch"],["🦐","Garnele"],
   ["🍓","Erdbeere"],["🍒","Kirsche"],["🍑","Marille"],["🍐","Birne"],["🍎","Apfel"],["🫐","Beeren"],["🍋","Zitrone"],["🍅","Tomate"],["🌶️","Chili"],["🧅","Zwiebel"],["🥒","Gurke"],["🍄","Pilz"],["🌿","Kräuter"],["🫙","Glas"]];
@@ -401,16 +406,18 @@ const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 /* ---------- Zustand ---------- */
 function defaultState(){
   return { id:null, name:"", type:"text", size:"40x30", cw:40, ch:30, rot:false,
-    deco:{ logo:false, symbol:null, symMode:"silhouette", layout:"auto" },
+    deco:{ logo:false, symbol:null, symMode:"dither", layout:"auto" },
     text:{ text:"Jora", align:"center", bold:true, firstBig:true, border:false },
-    food:{ name:"Tomatensauce", nameBold:true, sub:"", subItalic:false, align:"left", weekday:true, fixed:"", madeLbl:"Zubereitet", made:"0", shelf:3, unit:"d", shelfLbl:"Verbrauchen bis", allergens:[], extra:"", time:false, border:false },
+    food:{ name:"Tomatensauce", nameBold:true, sub:"", subItalic:false, align:"left", weekday:false, fixed:"", madeLbl:"Prod.", made:"0", shelf:3, unit:"d", shelfLbl:"Verbrauchen bis", allergens:[], extra:"", time:false, border:false },
     image:{ data:null, bright:0, contrast:20, mode:"dither", invert:false, caption:"" } };
 }
 function normalize(t){ // ältere Vorlagen ergänzen
   const d=defaultState(); const o=Object.assign(d, t);
   o.deco=Object.assign(defaultState().deco, t.deco||{}); o.text=Object.assign(defaultState().text, t.text||{});
   o.food=Object.assign(defaultState().food, t.food||{}); o.image=Object.assign(defaultState().image, t.image||{});
-  o.rot=!!o.rot; return o;
+  o.rot=!!o.rot; o.food.weekday=false; o.food.time=false;
+  if(!MADE_LBL.includes(o.food.madeLbl)) o.food.madeLbl="Prod.";
+  return o;
 }
 templates = templates.map(normalize);
 let S = defaultState();
@@ -496,6 +503,7 @@ function drawMono(ctx, src, x, y, w, h, mode, bright=0, contrast=0, invert=false
   const dx = ax==="left" ? x : ax==="right" ? x+w-iw : x+(w-iw)/2;
   ctx.drawImage(t, Math.round(dx), Math.round(y+(h-ih)/2));
 }
+const lbl = x => /\.$/.test(x) ? x : x+":";
 function foodLines(f, now){
   let made = null;
   if(f.made==="fixed" && f.fixed){ const [y,mo,d]=f.fixed.split("-").map(Number); made=new Date(y,mo-1,d); }
@@ -507,13 +515,14 @@ function foodLines(f, now){
   const sl = f.shelfLbl!=="none";
   const build = split => {
     const L=[];
-    if(f.name) L.push({t:f.name, w:1.7, b:f.nameBold!==false});
+    const nl=(f.name||"").split("\n").map(x=>x.trim()).filter(Boolean);
+    nl.forEach(t=>L.push({t, w:nl.length>1?1.5:1.7, b:f.nameBold!==false}));
     if(f.sub) L.push({t:f.sub, w:f.subItalic?1.15:1.05, b:false, i:!!f.subItalic});
     if(split){
-      if(md){ L.push({t:f.madeLbl+":", w:0.85, b:false}); L.push({t:md, w:1, b:false}); }
+      if(md){ L.push({t:lbl(f.madeLbl), w:0.85, b:false}); L.push({t:md, w:1, b:false}); }
       if(sl){ L.push({t:f.shelfLbl+":", w:0.85, b:false}); L.push({t:fmtDate(until,false,wd), w:1.3, b:true}); }
     } else {
-      if(md) L.push({t:f.madeLbl+": "+md, w:sl?1:0.85, b:false});
+      if(md) L.push({t:lbl(f.madeLbl)+" "+md, w:sl?1:0.85, b:false});
       if(sl) L.push({t:f.shelfLbl+": "+fmtDate(until,false,wd), w:1.15, b:true});
     }
     if(f.allergens.length) L.push({t:"Allergene: "+f.allergens.join(", "), w:0.9, b:false});
@@ -700,13 +709,13 @@ async function renderList(){
     const el=document.createElement("div"); el.className="tpl";
     const [w,h]=dims(t); const typ={text:"Text",food:"Lebensmittel",image:"Bild"}[t.type];
     el.innerHTML=`<div class="thumb"><canvas></canvas></div><div><div class="nm"></div><div class="sub">${typ} · ${w}×${h} mm${t.rot?" · gedreht":""}</div></div>
-      <div class="acts"><button class="btn main" data-a="print">Drucken</button><button class="btn ghost" data-a="edit">✎</button><button class="btn del" data-a="del">✕</button></div>`;
+      <div class="acts"><button class="btn main" data-a="edit">Bearbeiten</button><button class="btn ghost pr" data-a="print" title="Drucken">🖨️</button><button class="btn del" data-a="del">✕</button></div>`;
     el.querySelector(".nm").textContent=t.name;
     renderLabel(t, el.querySelector("canvas"));
     el.addEventListener("click", e=>{
       const b=e.target.closest("button"); const a=b?.dataset.a;
-      if(a==="print"||!a) openPrintDlg(t);
-      else if(a==="edit"){ S=normalize(clone(t)); loadEditor(); showTab("edit"); }
+      if(a==="print") openPrintDlg(t);
+      else if(a==="edit"||!a){ S=normalize(clone(t)); loadEditor(); showTab("edit"); }
       else if(a==="del"){ if(b.dataset.sure){ meta.deleted[t.id]=Date.now(); saveMeta(); templates=templates.filter(x=>x.id!==t.id); saveTemplates(); renderList(); } else { b.dataset.sure="1"; b.textContent="Löschen?"; setTimeout(()=>{ b.dataset.sure=""; b.textContent="✕"; },3000); } }
     });
     list.appendChild(el);
@@ -737,13 +746,20 @@ function buildSymGrid(){
     if(!html) symThumb(id,b.querySelector("canvas")); };
   mk(null,"Keins",'<span style="font-size:22px">—</span>');
   mySymbols.forEach(s=>mk("u:"+s.id, s.name));
-  EMOJI.forEach(([e,n])=>mk("e:"+e, n));
+  const hid=settings.hiddenEmoji||[];
+  EMOJI.forEach(([e,n])=>{ if(!hid.includes(e) || S.deco.symbol==="e:"+e) mk("e:"+e, n); });
   const add=document.createElement("button"); add.dataset.add="1"; add.innerHTML='<span class="add">＋</span><span>Eigenes</span>'; g.appendChild(add);
   $("symStyle").classList.toggle("hide", !S.deco.symbol);
+  $("symGrid").classList.toggle("hide", !symOpen); $("symToggle").textContent = symOpen ? "Ausblenden ▴" : "Auswählen ▾";
+  renderSymCur();
 }
+let symOpen=false;
+function symName(id){ if(!id) return "Kein Symbol"; if(id.startsWith("e:")){ const e=EMOJI.find(x=>x[0]===id.slice(2)); return e?e[1]:"Symbol"; } const u=mySymbols.find(x=>x.id===id.slice(2)); return u?u.name:"Symbol"; }
+function renderSymCur(){ $("symCurName").textContent=symName(S.deco.symbol); const c=$("symCurCv"); if(S.deco.symbol) symThumb(S.deco.symbol,c); else { c.width=c.height=68; const x=c.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,68,68); } }
+$("symToggle").onclick=()=>{ symOpen=!symOpen; buildSymGrid(); };
 $("symGrid").addEventListener("click", e=>{ const b=e.target.closest("button"); if(!b) return;
   if(b.dataset.add){ pendingSymFromEditor=true; $("symFile").click(); return; }
-  S.deco.symbol=b.dataset.v||null; [...$("symGrid").children].forEach(x=>x.classList.toggle("on",x===b)); $("symStyle").classList.toggle("hide", !S.deco.symbol); redraw(); });
+  S.deco.symbol=b.dataset.v||null; symOpen=false; buildSymGrid(); redraw(); });
 
 function loadEditor(){
   setSeg("segType",S.type); setSeg("segSize",S.size); $("cW").value=S.cw; $("cH").value=S.ch; setSeg("segRot",S.rot?1:0);
@@ -752,9 +768,9 @@ function loadEditor(){
   $("tText").value=S.text.text; setSeg("segAlign",S.text.align); $("tBold").checked=S.text.bold; $("tFirstBig").checked=S.text.firstBig; $("tBorder").checked=S.text.border;
   setSeg("segLayout",S.deco.layout||"auto");
   const f=S.food; $("fName").value=f.name; $("fNameBold").checked=f.nameBold!==false; $("fSub").value=f.sub; $("fSubItalic").checked=!!f.subItalic; setSeg("segFAlign",f.align||"left");
-  setSeg("segMadeLbl",f.madeLbl); $("fMadeLbl").value=f.madeLbl; setSeg("segMade",f.made); $("fFixed").value=f.fixed||""; $("fFixed").classList.toggle("hide",f.made!=="fixed"); $("fWeekday").checked=f.weekday!==false; setSeg("segShelf",f.unit+f.shelf); $("fShelf").value=f.shelf; $("fUnit").value=f.unit; setSeg("segShelfLbl",f.shelfLbl);
+  setSeg("segMadeLbl",f.madeLbl); setSeg("segMade",f.made); $("fFixed").value=f.fixed||""; $("fFixed").classList.toggle("hide",f.made!=="fixed"); setSeg("segShelf",f.unit+f.shelf); $("fShelf").value=f.shelf; $("fUnit").value=f.unit; setSeg("segShelfLbl",f.shelfLbl);
   [...ab.children].forEach(b=>b.classList.toggle("on", f.allergens.includes(b.dataset.v)));
-  $("fExtra").value=f.extra; $("fTime").checked=f.time; $("fBorder").checked=f.border;
+  $("fExtra").value=f.extra; $("fBorder").checked=f.border;
   $("iBright").value=S.image.bright; $("iContrast").value=S.image.contrast; setSeg("segDither",S.image.mode); $("iInvert").checked=S.image.invert; $("iCaption").value=S.image.caption;
   $("tplName").value=S.name;
   $("editInfo").textContent = S.id ? "Du bearbeitest eine gespeicherte Vorlage. „Speichern“ überschreibt sie, „Als Kopie“ legt eine neue an." : "";
@@ -786,13 +802,11 @@ $("tFirstBig").onchange=()=>{ S.text.firstBig=$("tFirstBig").checked; redraw(); 
 $("tBorder").onchange=()=>{ S.text.border=$("tBorder").checked; redraw(); };
 $("fName").oninput=()=>{ S.food.name=$("fName").value; redraw(); };
 $("fSub").oninput=()=>{ S.food.sub=$("fSub").value; redraw(); };
-seg("segMadeLbl", v=>{ S.food.madeLbl=v; $("fMadeLbl").value=v; redraw(); });
-$("fMadeLbl").oninput=()=>{ S.food.madeLbl=$("fMadeLbl").value; setSeg("segMadeLbl",S.food.madeLbl); redraw(); };
+seg("segMadeLbl", v=>{ S.food.madeLbl=v; redraw(); });
 seg("segMade", v=>{ S.food.made=v; $("fFixed").classList.toggle("hide",v!=="fixed");
   if(v==="fixed" && !S.food.fixed){ const d=new Date(); S.food.fixed=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); $("fFixed").value=S.food.fixed; }
   redraw(); });
 $("fFixed").onchange=()=>{ S.food.fixed=$("fFixed").value; redraw(); };
-$("fWeekday").onchange=()=>{ S.food.weekday=$("fWeekday").checked; redraw(); };
 $("fNameBold").onchange=()=>{ S.food.nameBold=$("fNameBold").checked; redraw(); };
 $("fSubItalic").onchange=()=>{ S.food.subItalic=$("fSubItalic").checked; redraw(); };
 seg("segFAlign", v=>{ S.food.align=v; redraw(); });
@@ -804,7 +818,6 @@ const shelfInput=()=>{ S.food.shelf=Math.max(0,+$("fShelf").value||0); S.food.un
 $("fShelf").oninput=shelfInput; $("fUnit").onchange=shelfInput;
 seg("segShelfLbl", v=>{ S.food.shelfLbl=v; redraw(); });
 $("fExtra").oninput=()=>{ S.food.extra=$("fExtra").value; redraw(); };
-$("fTime").onchange=()=>{ S.food.time=$("fTime").checked; redraw(); };
 $("fBorder").onchange=()=>{ S.food.border=$("fBorder").checked; redraw(); };
 
 async function fileToData(file, max=640){
@@ -822,7 +835,7 @@ seg("segDither", v=>{ S.image.mode=v; redraw(); });
 $("iInvert").onchange=()=>{ S.image.invert=$("iInvert").checked; redraw(); };
 $("iCaption").oninput=()=>{ S.image.caption=$("iCaption").value; redraw(); };
 
-function autoName(){ return $("tplName").value.trim() || (S.type==="food"?S.food.name: S.type==="text"? (S.text.text.split("\n")[0]||"Etikett") : (S.image.caption||"Bild")); }
+function autoName(){ return $("tplName").value.trim() || (S.type==="food"?S.food.name.replace(/\s*\n\s*/g," "): S.type==="text"? (S.text.text.split("\n")[0]||"Etikett") : (S.image.caption||"Bild")); }
 function saveAs(copy){
   S.name=autoName(); S.updated=Date.now();
   if(copy || !S.id){ S.id=uid(); templates.push(clone(S)); }
@@ -848,7 +861,14 @@ $("symCancel").onclick=()=>{ pendingSym=null; $("dlgSym").close(); };
 $("symOk").onclick=()=>{ if(!pendingSym) return; const s={id:uid(), name:$("symName").value.trim()||"Symbol", data:pendingSym, updated:Date.now()};
   mySymbols.push(s); saveSymbols(); pendingSym=null; $("dlgSym").close(); renderMySyms();
   if(pendingSymFromEditor){ S.deco.symbol="u:"+s.id; buildSymGrid(); redraw(); } toast("Symbol hinzugefügt"); };
-function renderMySyms(){
+function renderBuiltin(){
+  const g=$("builtinSyms"); g.innerHTML=""; const hid=settings.hiddenEmoji||[];
+  EMOJI.forEach(([e,n])=>{ const b=document.createElement("button"); b.dataset.e=e; b.classList.toggle("off",hid.includes(e)); b.innerHTML='<canvas></canvas>'; const sp=document.createElement("span"); sp.textContent=n; b.appendChild(sp); g.appendChild(b);
+    const c=b.querySelector("canvas"); c.width=c.height=68; const x=c.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,68,68); drawMono(x, emojiCanvas(e), 2,2,64,64, "dither"); });
+}
+$("builtinSyms").addEventListener("click", e=>{ const b=e.target.closest("button"); if(!b) return; const hid=settings.hiddenEmoji=(settings.hiddenEmoji||[]).slice(); const i=hid.indexOf(b.dataset.e);
+  if(i>=0) hid.splice(i,1); else hid.push(b.dataset.e); saveSettings(); b.classList.toggle("off", i<0); });
+function renderMySyms(){ renderBuiltin();
   const box=$("mySyms"); box.innerHTML = mySymbols.length? "" : '<div class="small">Noch keine eigenen Symbole.</div>';
   mySymbols.forEach(s=>{ const r=document.createElement("div"); r.className="mysym"; r.innerHTML='<canvas></canvas><span></span><button class="btn del sm">✕</button>';
     r.querySelector("span").textContent=s.name;
@@ -1010,6 +1030,10 @@ if(!store.get("m110.seeded3", false)){
   e.deco={logo:true, symbol:"e:🥒", symMode:"silhouette", layout:"top"};
   Object.assign(e.food,{name:"Essiggurken", nameBold:false, sub:"Cetrioli sott'aceto", subItalic:true, align:"center", madeLbl:"Prod", made:"fixed", fixed:"2026-06-17", weekday:false, shelfLbl:"none", allergens:[]});
   templates.unshift(e); saveTemplates(); store.set("m110.seeded3", true);
+}
+if(!store.get("m110.mig4", false)){
+  const now=Date.now(); templates.forEach(t=>{ if(t.deco && t.deco.symMode!=="dither"){ t.deco.symMode="dither"; t.updated=now; } });
+  saveTemplates(); store.set("m110.mig4", true);
 }
 loadEditor(); setConnUI(); showTab("home"); setSyncUI(); doSync(false);
 </script>
