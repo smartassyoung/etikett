@@ -65,7 +65,7 @@ input[type=range]{width:100%}
 .bar .in .btn.main{flex:1;font-size:17px;padding:14px}
 .qty{display:flex;align-items:center;background:#fff;border-radius:12px;box-shadow:0 0 0 1px var(--line)}
 .qty button{border:0;background:transparent;font-size:22px;width:40px;height:46px;color:var(--acc)}
-.qty span{min-width:26px;text-align:center;font-weight:700}
+.qty input{width:52px;border:0;background:transparent;text-align:center;font:inherit;font-weight:700;font-size:18px;padding:0;-moz-appearance:textfield}.qty input::-webkit-outer-spin-button,.qty input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
 #toast{position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top));transform:translateX(-50%);background:#1d1d1f;color:#fff;padding:10px 16px;border-radius:12px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;z-index:20;max-width:90vw;text-align:center}
 #toast.show{opacity:1}
 .hint{font-size:14px;color:var(--mute);background:var(--acc2);border-radius:10px;padding:10px 12px;margin-top:10px}
@@ -314,8 +314,9 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
         <input type="range" id="sChunk" min="20" max="240" step="4" value="128">
         <label>Pause zwischen Paketen: <b id="vDelay">20</b> ms</label>
         <input type="range" id="sDelay" min="0" max="80" step="2" value="20">
-        <label class="chk"><input type="checkbox" id="sSafe" checked> Sichere Übertragung (empfohlen)</label>
-        <div class="small">Der Drucker bestätigt jedes Paket – etwas langsamer, aber er bleibt nicht mehr bei „Übertragen“ hängen. Falls er trotzdem hängt: Paketgröße kleiner (z. B. 100) und Pause größer.</div>
+        <label>Übertragung</label>
+        <div class="seg" id="segXfer"><button data-v="fast" class="on">Schnell (empfohlen)</button><button data-v="safe">Sicher (langsam)</button></div>
+        <div class="small">„Schnell“: Der Drucker bestätigt jedes 8. Paket – deutlich schneller, ohne Hänger. Falls er doch bei „Übertragen“ stehen bleibt: „Sicher“ wählen (jedes Paket wird bestätigt).</div>
       </div>
       <div class="card">
         <h2>Vorlagen sichern / übertragen</h2>
@@ -339,7 +340,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 
 <div class="bar" id="printBar">
   <div class="in">
-    <div class="qty"><button id="qMinus">−</button><span id="qVal">1</span><button id="qPlus">+</button></div>
+    <div class="qty"><button id="qMinus">−</button><input id="qVal" type="number" inputmode="numeric" pattern="[0-9]*" min="1" max="999" value="1"><button id="qPlus">+</button></div>
     <button class="btn main" id="btPrint">Drucken</button>
   </div>
 </div>
@@ -350,7 +351,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
   <div style="font-weight:700;font-size:18px" id="dpName"></div>
   <div style="display:flex;justify-content:center;margin:14px 0;background:var(--bg);border-radius:10px;padding:14px"><canvas id="dpCv" style="max-width:100%;max-height:260px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.15)"></canvas></div>
   <div class="row" style="justify-content:space-between">
-    <div class="qty"><button id="dpMinus">−</button><span id="dpQty">1</span><button id="dpPlus">+</button></div>
+    <div class="qty"><button id="dpMinus">−</button><input id="dpQty" type="number" inputmode="numeric" pattern="[0-9]*" min="1" max="999" value="1"><button id="dpPlus">+</button></div>
     <button class="btn ghost" id="dpCancel">Abbrechen</button>
     <button class="btn main" id="dpGo">Drucken</button>
   </div>
@@ -382,7 +383,7 @@ const store = {
   set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ toast("Speichern im Browser nicht möglich (Speicher voll?)",3500); return false; } }
 };
 let templates = store.get("m110.templates", []);
-let settings = Object.assign({dens:10, speed:3, media:10, offX:0, chunk:128, delay:20, rotDir:90, logoMode:"threshold", logoBr:0, logoBold:1, roll:"right", safe:true}, store.get("m110.settings", {}));
+let settings = Object.assign({dens:10, speed:3, media:10, offX:0, chunk:128, delay:20, rotDir:90, logoMode:"threshold", logoBr:0, logoBold:1, roll:"right", safe:true, xfer:"fast"}, store.get("m110.settings", {}));
 let logoData = store.get("m110.logo", null);
 let mySymbols = store.get("m110.symbols", []);
 let meta = Object.assign({logoTs:0, settingsTs:0, deleted:{}}, store.get("m110.meta", {}));
@@ -644,17 +645,18 @@ async function ensureConn(){
 }
 async function send(bytes, label=""){
   const ch=BT.ch, size=settings.chunk, pr=ch.properties||{};
-  // Sicher: jedes Paket wird vom Drucker bestätigt (falls unterstützt)
-  const withResp = settings.safe && pr.write && (ch.writeValueWithResponse || ch.writeValue);
-  const noResp = !withResp && pr.writeWithoutResponse && ch.writeValueWithoutResponse;
-  let lastPct=-1;
-  for(let i=0;i<bytes.length;i+=size){
-    const part=bytes.slice(i,i+size);
-    if(withResp) await (ch.writeValueWithResponse ? ch.writeValueWithResponse(part) : ch.writeValue(part));
-    else if(noResp) await ch.writeValueWithoutResponse(part);
-    else await ch.writeValue(part);
-    const delay = withResp ? Math.min(settings.delay,5) : Math.max(settings.delay, 25);
-    if(delay) await sleep(delay);
+  const canResp = pr.write && (ch.writeValueWithResponse || ch.writeValue);
+  const canNo = pr.writeWithoutResponse && ch.writeValueWithoutResponse;
+  const wResp = p => ch.writeValueWithResponse ? ch.writeValueWithResponse(p) : ch.writeValue(p);
+  // Schnell: Pakete ohne Bestätigung, jedes 8. mit Bestätigung als Bremse (verhindert Überlauf)
+  // Sicher: jedes Paket mit Bestätigung
+  const mode = settings.xfer==="safe" ? (canResp?"safe":"plain") : (canNo && canResp ? "fast" : canResp ? "safe" : "plain");
+  let lastPct=-1, k=0;
+  for(let i=0;i<bytes.length;i+=size, k++){
+    const part=bytes.slice(i,i+size), last=i+size>=bytes.length;
+    if(mode==="safe") await wResp(part);
+    else if(mode==="fast"){ if(k%8===7 || last) await wResp(part); else { await ch.writeValueWithoutResponse(part); if(settings.delay) await sleep(Math.min(settings.delay,8)); } }
+    else { if(canNo) await ch.writeValueWithoutResponse(part); else await ch.writeValue(part); await sleep(Math.max(settings.delay,25)); }
     const pct=Math.floor((i+size)/bytes.length*100/10)*10;
     if(pct!==lastPct){ lastPct=pct; toast(label+"Übertrage "+Math.min(100,pct)+" %", 60000); }
   }
@@ -676,9 +678,11 @@ async function printState(st, qty){
   if(!(await ensureConn())) return;
   printing=true; $("btPrint").disabled=true;
   try{
+    const cv=await renderLabel(st, document.createElement("canvas"), new Date(), true);
+    const job=buildJob(cv); // einmal berechnen, für alle Kopien verwenden
     for(let i=0;i<qty;i++){
-      const cv=await renderLabel(st, document.createElement("canvas"), new Date(), true);
-      await send(buildJob(cv), qty>1 ? `${i+1}/${qty} · ` : ""); await sleep(1200);
+      await send(job, qty>1 ? `Etikett ${i+1}/${qty} · ` : "");
+      if(i<qty-1) await sleep(350);
     }
     toast("Fertig ✓");
   }catch(e){ toast("Druckfehler: "+(e.message||e), 4500); }
@@ -721,12 +725,15 @@ async function renderList(){
     list.appendChild(el);
   }
 }
-let dpTpl=null, dpQty=1;
-function openPrintDlg(t){ dpTpl=t; dpQty=1; $("dpQty").textContent="1"; $("dpName").textContent=t.name; renderLabel(t, $("dpCv")); $("dlgPrint").showModal(); }
-$("dpMinus").onclick=()=>{ dpQty=Math.max(1,dpQty-1); $("dpQty").textContent=dpQty; };
-$("dpPlus").onclick=()=>{ dpQty=Math.min(99,dpQty+1); $("dpQty").textContent=dpQty; };
+// Anzahl-Felder: tippen oder +/-
+const qGet = id => Math.max(1, Math.min(999, parseInt($(id).value,10)||1));
+function qBind(inp, minus, plus){ $(minus).onclick=()=>{ $(inp).value=Math.max(1,qGet(inp)-1); }; $(plus).onclick=()=>{ $(inp).value=Math.min(999,qGet(inp)+1); };
+  $(inp).addEventListener("focus", ()=>$(inp).select()); $(inp).addEventListener("blur", ()=>{ $(inp).value=qGet(inp); }); }
+qBind("dpQty","dpMinus","dpPlus"); qBind("qVal","qMinus","qPlus");
+let dpTpl=null;
+function openPrintDlg(t){ dpTpl=t; $("dpQty").value=1; $("dpName").textContent=t.name; renderLabel(t, $("dpCv")); $("dlgPrint").showModal(); }
 $("dpCancel").onclick=()=>$("dlgPrint").close();
-$("dpGo").onclick=()=>{ $("dlgPrint").close(); printState(dpTpl, dpQty); };
+$("dpGo").onclick=()=>{ const n=qGet("dpQty"); $("dlgPrint").close(); printState(dpTpl, n); };
 
 /* ---------- Editor ---------- */
 const ab=$("allerg");
@@ -846,10 +853,8 @@ $("btSave").onclick=()=>saveAs(false);
 $("btCopy").onclick=()=>{ if(!$("tplName").value.trim() || $("tplName").value.trim()===S.name) $("tplName").value=autoName()+" (Kopie)"; saveAs(true); };
 $("btNew").onclick=()=>{ S=defaultState(); loadEditor(); redraw(); };
 
-let qty=1;
-$("qMinus").onclick=()=>{ qty=Math.max(1,qty-1); $("qVal").textContent=qty; };
-$("qPlus").onclick=()=>{ qty=Math.min(99,qty+1); $("qVal").textContent=qty; };
-$("btPrint").onclick=()=>printState(clone(S), qty);
+
+$("btPrint").onclick=()=>printState(clone(S), qGet("qVal"));
 
 /* ---------- Eigene Symbole ---------- */
 let pendingSym=null, pendingSymFromEditor=false;
@@ -898,7 +903,7 @@ function bindRange(id, key, vid, after){
 bindRange("sDens","dens","vDens"); bindRange("sSpeed","speed","vSpeed"); bindRange("sOffX","offX","vOffX");
 bindRange("sChunk","chunk","vChunk"); bindRange("sDelay","delay","vDelay"); bindRange("sLogoBr","logoBr","vLogoBr", renderLogo); bindRange("sLogoBold","logoBold","vLogoBold", renderLogo);
 setSeg("segMedia",settings.media); seg("segMedia", v=>{ settings.media=+v; saveSettings(); });
-$("sSafe").checked=settings.safe; $("sSafe").onchange=()=>{ settings.safe=$("sSafe").checked; saveSettings(); };
+setSeg("segXfer",settings.xfer); seg("segXfer", v=>{ settings.xfer=v; saveSettings(); });
 setSeg("segRoll",settings.roll); seg("segRoll", v=>{ settings.roll=v; saveSettings(); });
 setSeg("segRotDir",settings.rotDir); seg("segRotDir", v=>{ settings.rotDir=+v; saveSettings(); });
 
@@ -993,7 +998,7 @@ function refreshAfterSync(){
 function loadSettingsUI(){
   [["sDens","dens","vDens"],["sSpeed","speed","vSpeed"],["sOffX","offX","vOffX"],["sChunk","chunk","vChunk"],["sDelay","delay","vDelay"],["sLogoBr","logoBr","vLogoBr"],["sLogoBold","logoBold","vLogoBold"]]
     .forEach(([i,k,v])=>{ $(i).value=settings[k]; $(v).textContent=settings[k]; });
-  setSeg("segMedia",settings.media); setSeg("segRoll",settings.roll); setSeg("segRotDir",settings.rotDir); setSeg("segLogoMode",settings.logoMode); $("sSafe").checked=settings.safe;
+  setSeg("segMedia",settings.media); setSeg("segRoll",settings.roll); setSeg("segRotDir",settings.rotDir); setSeg("segLogoMode",settings.logoMode); setSeg("segXfer",settings.xfer);
 }
 $("syRepo").value=sync.repo; $("syToken").value=sync.token ? "••••••••" : "";
 $("sySave").onclick=()=>{
