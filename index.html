@@ -106,7 +106,8 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
         <div class="card">
           <h2>Art & Größe</h2>
           <div class="seg" id="segType">
-            <button data-v="text" class="on">Text / Adresse</button>
+            <button data-v="text" class="on">Text</button>
+            <button data-v="address">Versand</button>
             <button data-v="food">Lebensmittel</button>
             <button data-v="image">Bild</button>
           </div>
@@ -114,6 +115,7 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
           <div class="seg" id="segSize">
             <button data-v="40x30" class="on">40×30</button>
             <button data-v="50x20">50×20</button>
+            <button data-v="50x30">50×30</button>
             <button data-v="50x80">50×80</button>
             <button data-v="custom">Andere</button>
           </div>
@@ -202,6 +204,17 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
           <input type="text" id="fExtra" placeholder="z. B. Gekühlt lagern · MH">
           <label class="chk"><input type="checkbox" id="fBorder"> Rahmen</label>
           <div class="hint">Daten in gespeicherten Vorlagen werden <b>beim Drucken neu berechnet</b> – „Heute +12 M“ stimmt also immer.</div>
+        </div>
+
+        <div class="card hide" id="fAddress">
+          <h2>Versandetikett</h2>
+          <label>Absender (klein, oberste Zeile)</label>
+          <input type="text" id="aSender">
+          <label class="chk"><input type="checkbox" id="aRule" checked> Dünne Trennlinie unter dem Absender</label>
+          <label>Empfänger (eine Zeile pro Angabe)</label>
+          <textarea id="aLines" rows="5" placeholder="Name&#10;Straße Nr.&#10;PLZ Ort&#10;LAND"></textarea>
+          <label class="chk"><input type="checkbox" id="aNameBold" checked> Name (erste Zeile) fett</label>
+          <label class="chk"><input type="checkbox" id="aLastBold" checked> Letzte Zeile fett (z. B. Land)</label>
         </div>
 
         <div class="card hide" id="fImage">
@@ -432,12 +445,13 @@ function defaultState(){
     deco:{ logo:false, symbol:null, symMode:"dither", layout:"auto" },
     text:{ text:"Jora", align:"center", bold:true, firstBig:true, border:false },
     food:{ name:"Tomatensauce", nameBold:true, sub:"", subItalic:false, align:"left", weekday:false, fixed:"", madeLbl:"Prod.", made:"0", shelf:3, unit:"d", shelfLbl:"Verbrauchen bis", allergens:[], extra:"", time:false, border:false },
-    image:{ data:null, bright:0, contrast:20, mode:"dither", invert:false, caption:"" } };
+    image:{ data:null, bright:0, contrast:20, mode:"dither", invert:false, caption:"" },
+    address:{ sender:"Jora GmbH, Alter Markt 6, I-39038 Innichen", lines:"", rule:true, nameBold:true, lastBold:true } };
 }
 function normalize(t){ // ältere Vorlagen ergänzen
   const d=defaultState(); const o=Object.assign(d, t);
   o.deco=Object.assign(defaultState().deco, t.deco||{}); o.text=Object.assign(defaultState().text, t.text||{});
-  o.food=Object.assign(defaultState().food, t.food||{}); o.image=Object.assign(defaultState().image, t.image||{});
+  o.food=Object.assign(defaultState().food, t.food||{}); o.image=Object.assign(defaultState().image, t.image||{}); o.address=Object.assign(defaultState().address, t.address||{});
   o.rot=!!o.rot; o.food.weekday=false; o.food.time=false;
   if(!MADE_LBL.includes(o.food.madeLbl)) o.food.madeLbl="Prod.";
   return o;
@@ -571,7 +585,7 @@ async function renderLabel(st, canvas, now=new Date(), forPrint=false){
   let bx=m, by=m, bw=W-2*m, bh=H-2*m, border=false;
 
   // Logo & Symbol
-  if(st.type!=="image"){
+  if(st.type!=="image" && st.type!=="address"){
     const items=[];
     if(st.deco.symbol){ const s=await symbolSource(st.deco.symbol); if(s) items.push({src:s, mode:st.deco.symMode==="dither"?"dither":"silhouette", br:0}); }
     if(st.deco.logo && logoData){ const l=await loadImg(logoData); if(l) items.push({src:l, mode:settings.logoMode, br:settings.logoBr, bold:settings.logoBold}); }
@@ -598,6 +612,16 @@ async function renderLabel(st, canvas, now=new Date(), forPrint=false){
     const [a,b]=foodLines(f, now);
     const best = fitLines(ctx,b,bx,by,bw,bh,"left",true) > fitLines(ctx,a,bx,by,bw,bh,"left",true)*1.1 ? b : a;
     fitLines(ctx, best, bx, by, bw, bh, f.align||"left");
+  } else if(st.type==="address"){
+    const a=st.address; let y0=by;
+    if(a.sender){
+      const sh=Math.round(bh*0.15);
+      fitLines(ctx,[{t:a.sender,w:1,b:false}],bx,by,bw,sh,"left");
+      y0=by+sh+Math.round(m*0.35);
+      if(a.rule){ ctx.fillStyle="#000"; ctx.fillRect(bx,y0,bw,2); y0+=2+Math.round(m*0.55); }
+    }
+    const raw=(a.lines||"").split("\n").map(x=>x.trim()).filter(Boolean);
+    fitLines(ctx, raw.map((t,i)=>({t, w:i===0?1.12:1, b:(i===0&&a.nameBold)||(raw.length>1&&i===raw.length-1&&a.lastBold)})), bx, y0, bw, by+bh-y0, "left");
   } else if(st.type==="image"){
     const im=st.image;
     const capH = im.caption ? Math.round(bh*(H>W?0.18:0.28)) : 0;
@@ -749,7 +773,7 @@ async function renderList(){
   $("tplEmpty").classList.toggle("hide", templates.length>0);
   for(const t of templates){
     const el=document.createElement("div"); el.className="tpl";
-    const [w,h]=dims(t); const typ={text:"Text",food:"Lebensmittel",image:"Bild"}[t.type];
+    const [w,h]=dims(t); const typ={text:"Text",food:"Lebensmittel",image:"Bild",address:"Versand"}[t.type];
     el.innerHTML=`<div class="thumb"><canvas></canvas></div><div><div class="nm"></div><div class="sub">${typ} · ${w}×${h} mm${t.rot?" · gedreht":""}</div></div>
       <div class="acts"><button class="btn main" data-a="edit">Bearbeiten</button><button class="btn ghost pr" data-a="print" title="Drucken">🖨️</button><button class="btn del" data-a="del">✕</button></div>`;
     el.querySelector(".nm").textContent=t.name;
@@ -817,11 +841,12 @@ function loadEditor(){
   [...ab.children].forEach(b=>b.classList.toggle("on", f.allergens.includes(b.dataset.v)));
   $("fExtra").value=f.extra; $("fBorder").checked=f.border;
   $("iBright").value=S.image.bright; $("iContrast").value=S.image.contrast; setSeg("segDither",S.image.mode); $("iInvert").checked=S.image.invert; $("iCaption").value=S.image.caption;
+  const A=S.address; $("aSender").value=A.sender; $("aRule").checked=A.rule; $("aLines").value=A.lines; $("aNameBold").checked=A.nameBold; $("aLastBold").checked=A.lastBold;
   $("tplName").value=S.name;
   $("editInfo").textContent = S.id ? "Du bearbeitest eine gespeicherte Vorlage. „Speichern“ überschreibt sie, „Als Kopie“ legt eine neue an." : "";
   showFields(); buildSymGrid();
 }
-function showFields(){ ["text","food","image"].forEach(t=>$("f"+t[0].toUpperCase()+t.slice(1)).classList.toggle("hide",S.type!==t)); $("fDeco").classList.toggle("hide",S.type==="image"); $("noLogoHint").classList.toggle("hide", !!logoData); }
+function showFields(){ ["text","food","image","address"].forEach(t=>$("f"+t[0].toUpperCase()+t.slice(1)).classList.toggle("hide",S.type!==t)); $("fDeco").classList.toggle("hide",S.type==="image"||S.type==="address"); $("noLogoHint").classList.toggle("hide", !!logoData); }
 
 let rq=0;
 async function redraw(){
@@ -878,9 +903,14 @@ $("iBright").oninput=()=>{ S.image.bright=+$("iBright").value; redraw(); };
 $("iContrast").oninput=()=>{ S.image.contrast=+$("iContrast").value; redraw(); };
 seg("segDither", v=>{ S.image.mode=v; redraw(); });
 $("iInvert").onchange=()=>{ S.image.invert=$("iInvert").checked; redraw(); };
+$("aSender").oninput=()=>{ S.address.sender=$("aSender").value; redraw(); };
+$("aLines").oninput=()=>{ S.address.lines=$("aLines").value; redraw(); };
+$("aRule").onchange=()=>{ S.address.rule=$("aRule").checked; redraw(); };
+$("aNameBold").onchange=()=>{ S.address.nameBold=$("aNameBold").checked; redraw(); };
+$("aLastBold").onchange=()=>{ S.address.lastBold=$("aLastBold").checked; redraw(); };
 $("iCaption").oninput=()=>{ S.image.caption=$("iCaption").value; redraw(); };
 
-function autoName(){ return $("tplName").value.trim() || (S.type==="food"?S.food.name.replace(/\s*\n\s*/g," "): S.type==="text"? (S.text.text.split("\n")[0]||"Etikett") : (S.image.caption||"Bild")); }
+function autoName(){ return $("tplName").value.trim() || (S.type==="food"?S.food.name.replace(/\s*\n\s*/g," "): S.type==="text"? (S.text.text.split("\n")[0]||"Etikett") : S.type==="address"? ("Versand "+((S.address.lines||"").split("\n")[0]||"")).trim() : (S.image.caption||"Bild")); }
 function saveAs(copy){
   S.name=autoName(); S.updated=Date.now();
   if(copy || !S.id){ S.id=uid(); templates.push(clone(S)); }
