@@ -335,6 +335,9 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
         <input type="range" id="sChunk" min="20" max="240" step="4" value="128">
         <label>Pause zwischen Paketen: <b id="vDelay">20</b> ms</label>
         <input type="range" id="sDelay" min="0" max="80" step="2" value="20">
+        <label>Zusätzliche Pause zwischen Kopien: <b id="vCopyWait">0</b> s</label>
+        <input type="range" id="sCopyWait" min="0" max="5" step="0.5" value="0">
+        <div class="small">Die App wartet automatisch, bis ein Etikett gedruckt ist. Verrutschen bei mehreren Kopien trotzdem Etiketten, hier etwas mehr Pause einstellen.</div>
         <label>Übertragung</label>
         <div class="seg" id="segXfer"><button data-v="fast" class="on">Schnell (empfohlen)</button><button data-v="safe">Sicher (langsam)</button></div>
         <div class="small">„Schnell“: Der Drucker bestätigt jedes 8. Paket – deutlich schneller, ohne Hänger. Falls er doch bei „Übertragen“ stehen bleibt: „Sicher“ wählen (jedes Paket wird bestätigt).</div>
@@ -421,7 +424,7 @@ const store = {
   set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ toast("Speichern im Browser nicht möglich (Speicher voll?)",3500); return false; } }
 };
 let templates = store.get("m110.templates", []);
-let settings = Object.assign({dens:10, speed:3, media:10, offX:0, chunk:128, delay:20, rotDir:90, logoMode:"threshold", logoBr:0, logoBold:1, roll:"right", safe:true, xfer:"fast", printers:[]}, store.get("m110.settings", {}));
+let settings = Object.assign({dens:10, speed:3, media:10, offX:0, chunk:128, delay:20, rotDir:90, logoMode:"threshold", logoBr:0, logoBold:1, roll:"right", safe:true, xfer:"fast", printers:[], copyWait:0}, store.get("m110.settings", {}));
 let logoData = store.get("m110.logo", null);
 let mySymbols = store.get("m110.symbols", []);
 let meta = Object.assign({logoTs:0, settingsTs:0, deleted:{}}, store.get("m110.meta", {}));
@@ -760,9 +763,12 @@ async function printState(st, qty){
   try{
     const cv=await renderLabel(st, document.createElement("canvas"), new Date(), true);
     const job=buildJob(cv); // einmal berechnen, für alle Kopien verwenden
+    // Druckdauer schätzen (Etikettlänge + Lücke, langsam gerechnet) – erst danach die nächste Kopie senden
+    const lenMm = cv.height/DPM + 4, mmPerSec = 8 + settings.speed*3;
+    const printMs = Math.round(lenMm/mmPerSec*1000) + 900 + (settings.copyWait||0)*1000;
     for(let i=0;i<qty;i++){
       await send(job, qty>1 ? `Etikett ${i+1}/${qty} · ` : "");
-      if(i<qty-1) await sleep(350);
+      if(i<qty-1){ toast(`Etikett ${i+1}/${qty} wird gedruckt …`, printMs+2000); await sleep(printMs); }
     }
     toast("Fertig ✓");
   }catch(e){ toast("Druckfehler: "+(e.message||e), 4500); }
@@ -989,7 +995,7 @@ function bindRange(id, key, vid, after){
   el.oninput=()=>{ settings[key]=+el.value; $(vid).textContent=settings[key]; saveSettings(); after&&after(); };
 }
 bindRange("sDens","dens","vDens"); bindRange("sSpeed","speed","vSpeed"); bindRange("sOffX","offX","vOffX");
-bindRange("sChunk","chunk","vChunk"); bindRange("sDelay","delay","vDelay"); bindRange("sLogoBr","logoBr","vLogoBr", renderLogo); bindRange("sLogoBold","logoBold","vLogoBold", renderLogo);
+bindRange("sChunk","chunk","vChunk"); bindRange("sCopyWait","copyWait","vCopyWait"); bindRange("sDelay","delay","vDelay"); bindRange("sLogoBr","logoBr","vLogoBr", renderLogo); bindRange("sLogoBold","logoBold","vLogoBold", renderLogo);
 setSeg("segMedia",settings.media); seg("segMedia", v=>{ settings.media=+v; saveSettings(); });
 setSeg("segXfer",settings.xfer); seg("segXfer", v=>{ settings.xfer=v; saveSettings(); });
 setSeg("segRoll",settings.roll); seg("segRoll", v=>{ settings.roll=v; saveSettings(); });
@@ -1100,7 +1106,7 @@ function refreshAfterSync(){
   if(!$("tab-edit").classList.contains("hide")){ buildSymGrid(); showFields(); redraw(); }
 }
 function loadSettingsUI(){
-  [["sDens","dens","vDens"],["sSpeed","speed","vSpeed"],["sOffX","offX","vOffX"],["sChunk","chunk","vChunk"],["sDelay","delay","vDelay"],["sLogoBr","logoBr","vLogoBr"],["sLogoBold","logoBold","vLogoBold"]]
+  [["sDens","dens","vDens"],["sSpeed","speed","vSpeed"],["sOffX","offX","vOffX"],["sChunk","chunk","vChunk"],["sDelay","delay","vDelay"],["sCopyWait","copyWait","vCopyWait"],["sLogoBr","logoBr","vLogoBr"],["sLogoBold","logoBold","vLogoBold"]]
     .forEach(([i,k,v])=>{ $(i).value=settings[k]; $(v).textContent=settings[k]; });
   setSeg("segMedia",settings.media); setSeg("segRoll",settings.roll); setSeg("segRotDir",settings.rotDir); setSeg("segLogoMode",settings.logoMode); setSeg("segXfer",settings.xfer);
 }
