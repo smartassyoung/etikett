@@ -195,8 +195,12 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
             <select id="fUnit" style="width:auto"><option value="d">Tage</option><option value="m">Monate</option></select>
           </div>
           <div class="seg" id="segShelfLbl" style="margin-top:8px">
-            <button data-v="Verbrauchen bis" class="on">Verbrauchen bis</button><button data-v="Mindestens haltbar bis">Mind. haltbar bis</button><button data-v="Haltbar bis">Haltbar bis</button><button data-v="none">Ausblenden</button>
+            <button data-v="Verbrauchen bis" class="on">Verbrauchen bis</button><button data-v="Mindestens haltbar bis">Mind. haltbar bis</button><button data-v="Haltbar bis">Haltbar bis</button><button data-v="MHD/da cons.">MHD/da cons.</button><button data-v="none">Ausblenden</button>
           </div>
+          <label>Datumsformat</label>
+          <div class="seg" id="segDateFmt"><button data-v="day" class="on">Tag (TT.MM.JJJJ)</button><button data-v="month">Monat (MM/JJJJ)</button></div>
+          <label>Zutaten (werden automatisch umgebrochen; jede Zeile = eigener Absatz)</label>
+          <textarea id="fIngr" rows="4" placeholder="z. B.&#10;Zutaten: Zucker, Honig, Mandeln …&#10;Ingredienti: zucchero, miele, mandorle …"></textarea>
           <label>Allergene</label>
           <div class="allerg" id="allerg"></div>
           <label>Zusatz (z. B. Herkunft, Lagerung, Kürzel)</label>
@@ -443,7 +447,7 @@ function defaultState(){
   return { id:null, name:"", type:"text", size:"40x30", cw:40, ch:30, rot:false,
     deco:{ logo:false, symbol:null, symMode:"dither", layout:"auto" },
     text:{ text:"Jora", align:"center", bold:true, firstBig:true, border:false },
-    food:{ name:"Tomatensauce", nameBold:true, sub:"", subItalic:false, align:"left", weekday:false, fixed:"", madeLbl:"Prod.", made:"0", shelf:3, unit:"d", shelfLbl:"Verbrauchen bis", allergens:[], extra:"", time:false, border:false },
+    food:{ name:"Tomatensauce", nameBold:true, sub:"", subItalic:false, align:"left", weekday:false, fixed:"", dateFmt:"day", ingr:"", madeLbl:"Prod.", made:"0", shelf:3, unit:"d", shelfLbl:"Verbrauchen bis", allergens:[], extra:"", time:false, border:false },
     image:{ data:null, bright:0, contrast:20, mode:"dither", invert:false, caption:"" },
     address:{ sender:"Jora GmbH, Alter Markt 6, I-39038 Innichen", lines:"", rule:true, nameBold:true, lastBold:true } };
 }
@@ -480,23 +484,37 @@ async function symbolSource(id){
 function dims(st){ if(st.size==="custom") return [Math.max(10,Math.min(50,+st.cw||40)), Math.max(10,Math.min(150,+st.ch||30))]; return st.size.split("x").map(Number); }
 
 /* ---------- Rendering ---------- */
+function wrapText(ctx, t, w){
+  const words=t.split(/\s+/).filter(Boolean), out=[]; let cur="";
+  for(const wd of words){ const c=cur?cur+" "+wd:wd; if(ctx.measureText(c).width<=w || !cur) cur=c; else { out.push(cur); cur=wd; } }
+  if(cur) out.push(cur); return out;
+}
 function fitLines(ctx, lines, x, y, w, h, align, dry){
   lines = lines.filter(l=>l.t!=="");
   if(!lines.length || w<4 || h<4) return 0;
-  const gap = 0.18; let lo=2, hi=400;
+  const gap = 0.18;
   const fnt = (l,fs) => (l.i?"italic ":"")+(l.b?"700 ":"400 ")+fs+"px "+FONT;
-  const ok = s => { let total=0; for(const l of lines){ const fs=s*l.w; ctx.font=fnt(l,fs); if(ctx.measureText(l.t).width>w) return false; total+=fs; } return total + s*gap*(lines.length-1) <= h; };
-  for(let i=0;i<22;i++){ const m=(lo+hi)/2; if(ok(m)) lo=m; else hi=m; }
+  const layout = s => { // Zeilen bei Schriftgröße s anordnen, null wenn zu breit/zu hoch
+    const rows=[]; let total=0;
+    lines.forEach((l,li)=>{ const fs=s*l.w; ctx.font=fnt(l,fs);
+      const parts = l.wrap ? wrapText(ctx,l.t,w) : [l.t];
+      parts.forEach((t,pi)=>{ rows.push({t,fs,l}); total += fs + (pi<parts.length-1 ? fs*0.1 : 0); });
+      if(li<lines.length-1) total += s*gap; });
+    for(const r of rows){ ctx.font=fnt(r.l,r.fs); if(ctx.measureText(r.t).width>w) return null; }
+    return total<=h ? {rows,total} : null;
+  };
+  let lo=2, hi=400;
+  for(let i=0;i<22;i++){ const m=(lo+hi)/2; if(layout(m)) lo=m; else hi=m; }
   const s=lo; if(dry) return s;
-  const total=lines.reduce((a,l)=>a+s*l.w,0)+s*gap*(lines.length-1);
-  let cy = y + (h-total)/2;
+  const L=layout(s); if(!L) return s;
+  let cy = y + (h-L.total)/2;
   ctx.fillStyle="#000"; ctx.textBaseline="top";
-  for(const l of lines){
-    const fs=s*l.w; ctx.font=fnt(l,fs);
-    const tw=ctx.measureText(l.t).width;
+  L.rows.forEach((r,i)=>{
+    ctx.font=fnt(r.l,r.fs); const tw=ctx.measureText(r.t).width;
     const tx = align==="left"? x : align==="right"? x+w-tw : x+(w-tw)/2;
-    ctx.fillText(l.t, tx, cy + fs*0.06); cy += fs + s*gap;
-  }
+    ctx.fillText(r.t, tx, cy + r.fs*0.06);
+    const next=L.rows[i+1]; cy += r.fs + (next ? (next.l===r.l ? r.fs*0.1 : s*gap) : 0);
+  });
   return s;
 }
 function toMono(canvas, mode, bright=0, contrast=0, invert=false){
@@ -546,8 +564,8 @@ function foodLines(f, now){
   else if(f.made!=="none" && f.made!=="fixed") made=addDays(now, +f.made);
   const base = made||now; const n=+f.shelf||0;
   const until = f.unit==="m" ? addMonths(base,n) : addDays(base,n);
-  const wd = f.weekday!==false;
-  const md = made ? fmtDate(made, f.time && f.made==="0", wd) : null;
+  const fd = d => f.dateFmt==="month" ? String(d.getMonth()+1).padStart(2,"0")+"/"+d.getFullYear() : fmtDate(d,false,false);
+  const md = made ? fd(made) : null;
   const sl = f.shelfLbl!=="none";
   const build = split => {
     const L=[];
@@ -556,11 +574,12 @@ function foodLines(f, now){
     if(f.sub) L.push({t:f.sub, w:f.subItalic?1.15:1.05, b:false, i:!!f.subItalic});
     if(split){
       if(md){ L.push({t:lbl(f.madeLbl), w:0.85, b:false}); L.push({t:md, w:1, b:false}); }
-      if(sl){ L.push({t:f.shelfLbl+":", w:0.85, b:false}); L.push({t:fmtDate(until,false,wd), w:1.3, b:true}); }
+      if(sl){ L.push({t:lbl(f.shelfLbl), w:0.85, b:false}); L.push({t:fd(until), w:1.3, b:true}); }
     } else {
       if(md) L.push({t:lbl(f.madeLbl)+" "+md, w:sl?1:0.85, b:false});
-      if(sl) L.push({t:f.shelfLbl+": "+fmtDate(until,false,wd), w:1.15, b:true});
+      if(sl) L.push({t:lbl(f.shelfLbl)+" "+fd(until), w:1.15, b:true});
     }
+    (f.ingr||"").split("\n").map(x=>x.trim()).filter(Boolean).forEach(t=>L.push({t, w:0.72, b:false, wrap:true}));
     if(f.allergens.length) L.push({t:"Allergene: "+f.allergens.join(", "), w:0.9, b:false});
     if(f.extra) L.push({t:f.extra, w:0.9, b:false});
     return L;
@@ -836,7 +855,7 @@ function loadEditor(){
   $("tText").value=S.text.text; setSeg("segAlign",S.text.align); $("tBold").checked=S.text.bold; $("tFirstBig").checked=S.text.firstBig; $("tBorder").checked=S.text.border;
   setSeg("segLayout",S.deco.layout||"auto");
   const f=S.food; $("fName").value=f.name; $("fNameBold").checked=f.nameBold!==false; $("fSub").value=f.sub; $("fSubItalic").checked=!!f.subItalic; setSeg("segFAlign",f.align||"left");
-  setSeg("segMadeLbl",f.madeLbl); setSeg("segMade",f.made); $("fFixed").value=f.fixed||""; $("fFixed").classList.toggle("hide",f.made!=="fixed"); setSeg("segShelf",f.unit+f.shelf); $("fShelf").value=f.shelf; $("fUnit").value=f.unit; setSeg("segShelfLbl",f.shelfLbl);
+  setSeg("segMadeLbl",f.madeLbl); setSeg("segMade",f.made); $("fFixed").value=f.fixed||""; $("fFixed").classList.toggle("hide",f.made!=="fixed"); setSeg("segShelf",f.unit+f.shelf); $("fShelf").value=f.shelf; $("fUnit").value=f.unit; setSeg("segShelfLbl",f.shelfLbl); setSeg("segDateFmt",f.dateFmt||"day"); $("fIngr").value=f.ingr||"";
   [...ab.children].forEach(b=>b.classList.toggle("on", f.allergens.includes(b.dataset.v)));
   $("fExtra").value=f.extra; $("fBorder").checked=f.border;
   $("iBright").value=S.image.bright; $("iContrast").value=S.image.contrast; setSeg("segDither",S.image.mode); $("iInvert").checked=S.image.invert; $("iCaption").value=S.image.caption;
@@ -886,6 +905,8 @@ seg("segShelf", v=>{ S.food.unit=v[0]; S.food.shelf=+v.slice(1); $("fShelf").val
 const shelfInput=()=>{ S.food.shelf=Math.max(0,+$("fShelf").value||0); S.food.unit=$("fUnit").value; setSeg("segShelf",S.food.unit+S.food.shelf); redraw(); };
 $("fShelf").oninput=shelfInput; $("fUnit").onchange=shelfInput;
 seg("segShelfLbl", v=>{ S.food.shelfLbl=v; redraw(); });
+seg("segDateFmt", v=>{ S.food.dateFmt=v; redraw(); });
+$("fIngr").oninput=()=>{ S.food.ingr=$("fIngr").value; redraw(); };
 $("fExtra").oninput=()=>{ S.food.extra=$("fExtra").value; redraw(); };
 $("fBorder").onchange=()=>{ S.food.border=$("fBorder").checked; redraw(); };
 
